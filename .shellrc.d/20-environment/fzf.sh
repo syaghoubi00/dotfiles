@@ -15,6 +15,15 @@ if command -v fzf >/dev/null 2>&1; then
     --color marker:bright-yellow,header:grey \
     --color border:bold:blue,label:bold:blue"
 
-  ## source bindings and autocomplete
-  . /usr/share/fzf/shell/key-bindings.bash
+  # Packaged bindings vary by distribution. Newer fzf can generate them.
+  if [ -n "${BASH_VERSION:-}" ]; then
+    if [ -r /usr/share/fzf/shell/key-bindings.bash ]; then
+      . /usr/share/fzf/shell/key-bindings.bash
+    elif [ -r /usr/share/doc/fzf/examples/key-bindings.bash ]; then
+      . /usr/share/doc/fzf/examples/key-bindings.bash
+    elif _fzf_init=$(fzf --bash 2>/dev/null); then
+      eval "$_fzf_init"
+    fi
+    unset _fzf_init
+  fi
 fi
