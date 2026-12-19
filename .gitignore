@@ -10,3 +10,4 @@
 !.config/**
 !.gitignore
 !.gitmodules
+!README.md
