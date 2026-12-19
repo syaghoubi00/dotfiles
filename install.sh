@@ -17,20 +17,64 @@ link_if_free() {
 }
 
 packages=()
-need() {
-    command -v "$1" >/dev/null || packages+=("$2")
-}
+tools=(bat fd rg fzf zoxide jq tmux tree less)
+
+declare -A tool_commands=(
+    [bat]="bat batcat"
+    [fd]="fd fdfind"
+)
+
+declare -A apt_packages=(
+    [fd]="fd-find"
+    [rg]="ripgrep"
+)
+
+declare -A dnf_packages=(
+    [rg]="ripgrep"
+)
+
+declare -A apk_packages=(
+    [rg]="ripgrep"
+)
+
+declare -A pacman_packages=(
+    [rg]="ripgrep"
+)
+
+declare -A zypper_packages=(
+    [rg]="ripgrep"
+)
+
 if command -v apt-get >/dev/null; then
     manager=apt
 elif command -v dnf >/dev/null; then
     manager=dnf
+elif command -v apk >/dev/null; then
+    manager=apk
+elif command -v pacman >/dev/null; then
+    manager=pacman
+elif command -v zypper >/dev/null; then
+    manager=zypper
 else
     manager=none
 fi
-command -v batcat >/dev/null || need bat bat
-command -v fdfind >/dev/null || need fd fd-find
-need rg ripgrep
-for tool in fzf zoxide jq tmux tree less; do need "$tool" "$tool"; done
+
+declare -n package_overrides="${manager}_packages" 2>/dev/null || package_overrides=()
+
+for tool in "${tools[@]}"; do
+    found=false
+    commands="${tool_commands[$tool]:-$tool}"
+    for command_name in $commands; do
+        if command -v "$command_name" >/dev/null 2>&1; then
+            found=true
+            break
+        fi
+    done
+
+    if [[ $found == false ]]; then
+        packages+=("${package_overrides[$tool]:-$tool}")
+    fi
+done
 
 if (( ${#packages[@]} )) && [[ ${DOTFILES_SKIP_PACKAGES:-0} != 1 ]]; then
     elevate=()
@@ -43,14 +87,27 @@ if (( ${#packages[@]} )) && [[ ${DOTFILES_SKIP_PACKAGES:-0} != 1 ]]; then
             apt) "${elevate[@]}" apt-get update &&
                  "${elevate[@]}" env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${packages[@]}" ;;
             dnf) "${elevate[@]}" dnf install -y "${packages[@]}" ;;
+            apk) "${elevate[@]}" apk add --no-cache "${packages[@]}" ;;
+            pacman) "${elevate[@]}" pacman -S --needed --noconfirm "${packages[@]}" ;;
+            zypper) "${elevate[@]}" zypper --non-interactive install "${packages[@]}" ;;
             *) return 1 ;;
         esac
     }
     install_tools || printf 'Check missing packages and retry: %s\n' "${packages[*]}" >&2
 fi
-for pair in bat:batcat fd:fdfind; do
-    if ! command -v "${pair%:*}" >/dev/null && path=$(type -P "${pair#*:}"); then
-        link_if_free "$path" "$bin/${pair%:*}"
+
+for tool in "${tools[@]}"; do
+    commands="${tool_commands[$tool]:-}"
+    [[ -n $commands ]] || continue
+
+    read -r canonical alternatives <<< "$commands"
+    if ! command -v "$canonical" >/dev/null 2>&1; then
+        for alternative in $alternatives; do
+            if path=$(type -P "$alternative"); then
+                link_if_free "$path" "$bin/$canonical"
+                break
+            fi
+        done
     fi
 done
 
