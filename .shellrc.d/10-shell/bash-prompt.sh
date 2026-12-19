@@ -1,5 +1,10 @@
 #!/bin/bash
 
+# Keep the built-in Codespaces prompt, including its Git status and colors.
+if [[ ${CODESPACES:-} == true ]]; then
+  return 0
+fi
+
 if [[ $UID != 0 ]] && [[ -f /usr/share/git-core/contrib/completion/git-prompt.sh ]]; then
   source /usr/share/git-core/contrib/completion/git-prompt.sh
 
